@@ -1,0 +1,185 @@
+<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>My room</title><script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+<style>
+:root{--bg:#0b141a;--card:#1f2c34;--acc:#00a884;--txt:#e9edef;--mut:#8696a0;--me:#005c4b}
+body.light{--bg:#ece5dd;--card:#fff;--txt:#111;--mut:#667;--me:#d9fdd3}
+body.purple{--bg:#160b24;--card:#2a1745;--acc:#a855f7;--me:#5b21b6}
+body.blue{--bg:#071426;--card:#102a47;--acc:#38bdf8;--me:#075985}
+*{box-sizing:border-box;font-family:system-ui,Arial}
+body{margin:0;background:var(--bg);color:var(--txt);height:100dvh;display:flex;flex-direction:column}
+header{background:var(--card);padding:12px 16px;display:flex;justify-content:space-between;align-items:center}
+header b{font-size:24px;color:var(--acc)}
+.page{flex:1;overflow-y:auto;padding:16px;display:none;max-width:560px;width:100%;margin:auto}
+.page.on{display:block}
+.card{background:var(--card);border-radius:18px;padding:16px;margin-bottom:12px}
+button{border:0;border-radius:14px;padding:14px;font-weight:bold;font-size:16px;cursor:pointer;background:var(--acc);color:#fff;width:100%}
+button.ghost{background:transparent;color:var(--txt);border:1px solid var(--mut)}
+input,select{width:100%;padding:14px;border-radius:14px;border:1px solid #444;background:var(--bg);color:var(--txt);font-size:16px;margin:8px 0}
+nav{display:flex;background:var(--card);border-top:1px solid #333}
+nav button{background:none;color:var(--mut);border-radius:0;font-size:12px;padding:10px 2px}
+nav button.on{color:var(--acc)}
+#codeBig{font-size:34px;font-weight:bold;text-align:center;color:var(--acc);letter-spacing:2px;padding:10px}
+#msgs{display:flex;flex-direction:column;gap:8px;min-height:45dvh}
+.msg{max-width:80%;padding:10px 14px;border-radius:16px;background:var(--card);align-self:flex-end;word-break:break-word;line-height:1.6}
+.msg.me{background:var(--me);align-self:flex-start}
+.msg img{max-width:100%;border-radius:12px}
+.msg audio{width:220px}
+small{color:var(--mut)}
+#bar{display:flex;gap:6px;position:sticky;bottom:0;background:var(--bg);padding:8px 0}
+#bar input{margin:0;flex:1}
+#bar button{width:50px;padding:0;border-radius:50%}
+.story{display:inline-block;text-align:center;margin:6px}
+.story div{width:64px;height:64px;border-radius:50%;border:3px solid var(--acc);display:flex;align-items:center;justify-content:center;font-size:28px;background:var(--card);overflow:hidden}
+.story img{width:100%;height:100%;object-fit:cover}
+.row{display:flex;gap:8px}.row>*{flex:1}
+label{display:flex;justify-content:space-between;padding:12px 0;border-bottom:1px solid #333}
+</style></head><body>
+<header><b>🚪 My room</b><span id="conn">🔴</span></header>
+
+<section id="p-room" class="page on">
+ <div class="card"><h3>خانة الأوضة 🚪</h3><small>ادخل الأوضة هيطلعلك كود، ابعته لصاحبك في أي شات، هو يكتبه ويدخل عندك.</small>
+ <div id="codeBig">----</div>
+ <div class="row"><button onclick="makeRoom()">اعمل أوضة وكود</button><button class="ghost" onclick="copyCode()">انسخ الكود 📋</button></div>
+ <input id="joinCode" placeholder="أو اكتب كود صاحبك هنا">
+ <button onclick="joinRoom(document.getElementById('joinCode').value)">ادخل أوضة صاحبك ←</button></div>
+ <div class="card"><h3>مكالمة صوت لايف 🎙️</h3><small id="callSt">لازم تكونوا انتوا الاتنين في نفس الأوضة الأول</small>
+ <div class="row"><button onclick="startCall()">📞 اتصل بصاحبك</button><button class="ghost" onclick="endCall()">اقفل المكالمة</button></div>
+ <audio id="remoteAudio" autoplay></audio></div>
+</section>
+
+<section id="p-chat" class="page">
+ <div class="card"><b id="roomTitle">لسه مدخلتش أوضة</b><br><small>روح خانة الأوضة الأول</small></div>
+ <div id="msgs"></div>
+ <div id="bar">
+  <button onclick="document.getElementById('imgFile').click()">🖼️</button>
+  <button id="micBtn" onclick="toggleRec()">🎤</button>
+  <input id="text" placeholder="اكتب رسالة..." onkeydown="if(event.key==='Enter')sendText()">
+  <button onclick="sendText()">➤</button>
+ </div>
+ <input type="file" id="imgFile" accept="image/*" hidden onchange="sendImage(this)">
+ <div class="row"><button class="ghost" onclick="vanish=!vanish;this.textContent=vanish?'👻 الرسالة الجاية هتختفي: شغال':'👻 رسالة بتختفي'">👻 رسالة بتختفي</button>
+ <button class="ghost" onclick="capsule()">⏳ كبسولة زمنية</button></div>
+</section>
+
+<section id="p-status" class="page">
+ <h3>الحالات والقصص ⭕</h3><div id="stories"></div>
+ <div class="card"><input id="statusText" placeholder="اكتب حالة...">
+ <button onclick="addStatus()">انشر الحالة</button>
+ <button class="ghost" style="margin-top:8px" onclick="document.getElementById('stFile').click()">انشر صورة في الحالة 🖼️</button>
+ <input type="file" id="stFile" accept="image/*" hidden onchange="addStatusImg(this)"></div>
+</section>
+
+<section id="p-groups" class="page">
+ <h3>الجروبات 👥</h3><small>الجروب هو أوضة بكود واحد، ابعته لناس كتير وكلهم يدخلوا نفس الشات.</small>
+ <div class="card"><input id="gName" placeholder="اسم الجروب، مثال: صحاب الحتة">
+ <button onclick="makeGroup()">اعمل جروب</button></div><div id="gList"></div>
+</section>
+
+<section id="p-set" class="page">
+ <h3>الإعدادات والثيمات ⚙️</h3>
+ <div class="card"><label>اسمك <input id="myName" style="width:55%" value="حازم" onchange="saveSet()"></label>
+ <label>الثيم <select id="theme" style="width:55%" onchange="setTheme(this.value)">
+ <option value="">واتساب الأخضر</option><option value="light">فاتح</option>
+ <option value="purple">بنفسجي ليلي</option><option value="blue">أزرق بحري</option></select></label>
+ <label>وضع التركيز 🧘 يخفي الشات <input type="checkbox" id="focus" style="width:auto" onchange="focusMode(this.checked)"></label>
+ <label>صوت عند وصول رسالة <input type="checkbox" id="sound" checked style="width:auto"></label></div>
+ <div class="card"><b>حاجات أول مرة تشوفها ✨</b><br><small>
+ 👻 رسالة بتختفي بعد 10 ثواني من قرايتها<br>
+ ⏳ كبسولة زمنية: رسالة توصل لصاحبك بعد دقايق انت تختارها<br>
+ 🚪 أوضة بكود من غير رقم ولا حساب<br>
+ 🧘 وضع تركيز بيقفل الشات لحد ما تفتحه انت</small></div>
+</section>
+
+<nav>
+<button class="on" onclick="tab('room',this)">🚪<br>الأوضة</button>
+<button onclick="tab('chat',this)">💬<br>الشات</button>
+<button onclick="tab('status',this)">⭕<br>الحالات</button>
+<button onclick="tab('groups',this)">👥<br>الجروبات</button>
+<button onclick="tab('set',this)">⚙️<br>الإعدادات</button>
+</nav>
+
+<script>
+let client,topic,code='',vanish=false,pc,localStream;
+const myId=Math.random().toString(36).slice(2);
+const $=id=>document.getElementById(id);
+function tab(n,b){document.querySelectorAll('.page').forEach(p=>p.classList.remove('on'));$('p-'+n).classList.add('on');
+document.querySelectorAll('nav button').forEach(x=>x.classList.remove('on'));b.classList.add('on');}
+function newCode(){const w=['HAZEM','QAMAR','NILE','NOOR','BAHR','NEGM'];return w[Math.floor(Math.random()*w.length)]+'-'+Math.floor(1000+Math.random()*9000);}
+function makeRoom(){code=newCode();$('codeBig').textContent=code;$('joinCode').value=code;joinRoom(code);}
+function copyCode(){navigator.clipboard&&navigator.clipboard.writeText(code);alert('اتنسخ الكود: '+code);}
+function joinRoom(c){c=(c||'').trim().toUpperCase();if(c.length<4){alert('اكتب الكود الأول');return;}
+code=c;$('codeBig').textContent=c;topic='odty-hazem/'+c.replace(/[^A-Z0-9-]/g,'');
+$('roomTitle').textContent='🚪 أوضة '+c;
+if(client)client.end(true);
+client=mqtt.connect('wss://broker.hivemq.com:8884/mqtt');
+client.on('connect',()=>{client.subscribe(topic);client.subscribe(topic+'/signal');$('conn').textContent='🟢';
+pub({sys:$('myName').value+' دخل الأوضة 👋'});});
+client.on('offline',()=>$('conn').textContent='🔴');
+client.on('message',(t,p)=>{let m;try{m=JSON.parse(p.toString())}catch(e){return}
+if(m.id===myId)return;
+if(t.endsWith('/signal'))return onSignal(m);
+if(m.sys)addMsg(m.sys,'');
+else if(m.img)addMsg('<img src="'+m.img+'">','',1,m.vanish);
+else if(m.audio)addMsg('<audio controls src="'+m.audio+'"></audio>','',1);
+else addMsg('<b>'+esc(m.name)+':</b> '+esc(m.text),'',1,m.vanish);
+if($('sound').checked)navigator.vibrate&&navigator.vibrate(80);});
+alert('دخلت الأوضة '+c+' ✅ روح خانة الشات');}
+function pub(m){if(client&&topic)client.publish(topic,JSON.stringify(Object.assign({id:myId,name:$('myName').value},m)));}
+function esc(s){const d=document.createElement('div');d.textContent=s||'';return d.innerHTML;}
+function addMsg(html,who,raw,van){const d=document.createElement('div');d.className='msg '+who;
+if(raw)d.innerHTML=html;else d.textContent=html;$('msgs').appendChild(d);d.scrollIntoView();
+if(van)setTimeout(()=>{d.textContent='👻 الرسالة اختفت';},10000);return d;}
+function sendText(){const t=$('text').value.trim();if(!t)return;if(!client)return alert('ادخل أوضة الأول');
+pub({text:t,vanish:vanish});addMsg(t,'me',0,vanish);$('text').value='';vanish=false;}
+function capsule(){const t=$('text').value.trim();if(!t)return alert('اكتب الرسالة الأول');
+const min=prompt('توصل بعد كام دقيقة؟','1');if(!min)return;$('text').value='';
+addMsg('⏳ كبسولة هتوصل بعد '+min+' دقيقة','me');
+setTimeout(()=>pub({text:'⏳ كبسولة زمنية: '+t}),min*60000);}
+function shrink(file,cb){const img=new Image();img.onload=()=>{const c=document.createElement('canvas');
+const s=Math.min(1,700/img.width);c.width=img.width*s;c.height=img.height*s;
+c.getContext('2d').drawImage(img,0,0,c.width,c.height);cb(c.toDataURL('image/jpeg',.6));};
+img.src=URL.createObjectURL(file);}
+function sendImage(inp){if(!client)return alert('ادخل أوضة الأول');shrink(inp.files[0],d=>{pub({img:d,vanish:vanish});addMsg('<img src="'+d+'">','me',1,vanish);});}
+let rec,chunks=[];
+async function toggleRec(){if(rec&&rec.state==='recording'){rec.stop();$('micBtn').textContent='🎤';return;}
+if(!client)return alert('ادخل أوضة الأول');
+try{const st=await navigator.mediaDevices.getUserMedia({audio:true});chunks=[];rec=new MediaRecorder(st);
+rec.ondataavailable=e=>chunks.push(e.data);
+rec.onstop=()=>{st.getTracks().forEach(t=>t.stop());const r=new FileReader();
+r.onload=()=>{pub({audio:r.result});addMsg('<audio controls src="'+r.result+'"></audio>','me',1);};
+r.readAsDataURL(new Blob(chunks,{type:rec.mimeType}));};
+rec.start();$('micBtn').textContent='⏹️';}catch(e){alert('اسمح للميكروفون الأول');}}
+/* مكالمة لايف WebRTC */
+function sig(m){client.publish(topic+'/signal',JSON.stringify(Object.assign({id:myId},m)));}
+async function makePC(){pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});
+localStream=await navigator.mediaDevices.getUserMedia({audio:true});
+localStream.getTracks().forEach(t=>pc.addTrack(t,localStream));
+pc.ontrack=e=>$('remoteAudio').srcObject=e.streams[0];
+pc.onicecandidate=e=>{if(e.candidate)sig({ice:e.candidate});};}
+async function startCall(){if(!client)return alert('ادخل أوضة الأول');$('callSt').textContent='بيتصل...';
+await makePC();const o=await pc.createOffer();await pc.setLocalDescription(o);sig({offer:o});}
+async function onSignal(m){if(m.offer){if(!confirm('📞 صاحبك بيتصل بيك، ترد؟'))return;
+await makePC();await pc.setRemoteDescription(m.offer);const a=await pc.createAnswer();
+await pc.setLocalDescription(a);sig({answer:a});$('callSt').textContent='🟢 في مكالمة لايف';}
+else if(m.answer&&pc){await pc.setRemoteDescription(m.answer);$('callSt').textContent='🟢 في مكالمة لايف';}
+else if(m.ice&&pc){try{await pc.addIceCandidate(m.ice)}catch(e){}}}
+function endCall(){if(pc)pc.close();if(localStream)localStream.getTracks().forEach(t=>t.stop());$('callSt').textContent='المكالمة خلصت';}
+/* حالات وجروبات وإعدادات */
+function story(html,label){const d=document.createElement('span');d.className='story';
+d.innerHTML='<div>'+html+'</div><br><small>'+esc(label)+'</small>';$('stories').prepend(d);}
+function addStatus(){const t=$('statusText').value.trim();if(!t)return;story('💬',t);$('statusText').value='';}
+function addStatusImg(inp){shrink(inp.files[0],d=>story('<img src="'+d+'">',$('myName').value));}
+story('🚪','My room');
+function makeGroup(){const n=$('gName').value.trim()||'جروب جديد';const c=newCode();
+const d=document.createElement('div');d.className='card';
+d.innerHTML='<b>👥 '+esc(n)+'</b><br><small>الكود: '+c+'</small>';
+const b=document.createElement('button');b.textContent='ادخل الجروب';b.onclick=()=>joinRoom(c);
+d.appendChild(b);$('gList').prepend(d);alert('الجروب اتعمل، كوده '+c);}
+function setTheme(v){document.body.className=v;localStorage.setItem('odty-theme',v);}
+function saveSet(){localStorage.setItem('odty-name',$('myName').value);}
+function focusMode(on){document.querySelectorAll('nav button')[1].style.opacity=on?.25:1;
+if(on)alert('🧘 وضع التركيز شغال، الشات مقفول لحد ما تقفله من الإعدادات');}
+setTheme(localStorage.getItem('odty-theme')||'');$('theme').value=document.body.className;
+if(localStorage.getItem('odty-name'))$('myName').value=localStorage.getItem('odty-name');
+</script></body></html>
